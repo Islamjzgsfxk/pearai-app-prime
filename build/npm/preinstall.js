@@ -66,7 +66,31 @@ function hasSupportedVisualStudioVersion() {
 			}
 		}
 	}
-	return availableVersions.length;
+	if (availableVersions.length > 0) {
+		return true;
+	}
+
+	const programFiles86Path = process.env['ProgramFiles(x86)'];
+	if (!programFiles86Path) {
+		return false;
+	}
+
+	// Visual Studio can be installed outside Program Files.
+	const vswhere = path.join(programFiles86Path, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+	if (!fs.existsSync(vswhere)) {
+		return false;
+	}
+
+	try {
+		const installationPath = cp.execFileSync(vswhere, [
+			'-products', '*', '-version', '[15.0,18.0)', '-latest',
+			'-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+			'-property', 'installationPath',
+		], { encoding: 'utf8' }).trim();
+		return installationPath.length > 0;
+	} catch {
+		return false;
+	}
 }
 
 function installHeaders() {
@@ -79,8 +103,8 @@ function installHeaders() {
 	// The node gyp package got installed using the above npm command using the gyp/package.json
 	// file checked into our repository. So from that point it is save to construct the path
 	// to that executable
-	const node_gyp = path.join(__dirname, 'gyp', 'node_modules', '.bin', 'node-gyp.cmd');
-	const result = cp.execFileSync(node_gyp, ['list'], { encoding: 'utf8', shell: true });
+	const nodeGyp = require.resolve('node-gyp/bin/node-gyp.js', { paths: [path.join(__dirname, 'gyp')] });
+	const result = cp.execFileSync(process.execPath, [nodeGyp, 'list'], { encoding: 'utf8' });
 	const versions = new Set(result.split(/\n/g).filter(line => !line.startsWith('gyp info')).map(value => value));
 
 	const local = getHeaderInfo(path.join(__dirname, '..', '..', '.npmrc'));
@@ -88,12 +112,12 @@ function installHeaders() {
 
 	if (local !== undefined && !versions.has(local.target)) {
 		// Both disturl and target come from a file checked into our repository
-		cp.execFileSync(node_gyp, ['install', '--dist-url', local.disturl, local.target], { shell: true });
+		cp.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', local.disturl, local.target], { stdio: 'inherit' });
 	}
 
 	if (remote !== undefined && !versions.has(remote.target)) {
 		// Both disturl and target come from a file checked into our repository
-		cp.execFileSync(node_gyp, ['install', '--dist-url', remote.disturl, remote.target], { shell: true });
+		cp.execFileSync(process.execPath, [nodeGyp, 'install', '--dist-url', remote.disturl, remote.target], { stdio: 'inherit' });
 	}
 }
 

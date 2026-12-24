@@ -4,7 +4,36 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { CharCode } from '../../../base/common/charCode.js';
+import { Lazy } from '../../../base/common/lazy.js';
 import { ITextBuffer } from '../model.js';
+import { indentationGuesserWasm } from './indentationGuesserWasm.js';
+
+interface IndentationGuesserExports extends WebAssembly.Exports {
+	readonly memory: WebAssembly.Memory;
+	text_ptr(): number;
+	text_capacity(): number;
+	line_lengths_ptr(): number;
+	line_capacity(): number;
+	guess_indentation(lines: number, defaultSize: number, defaultSpaces: number): number;
+}
+
+const rustGuesser = new Lazy(() => {
+	try {
+		const bytes = Uint8Array.from(atob(indentationGuesserWasm), char => char.charCodeAt(0));
+		const module = new WebAssembly.Module(bytes);
+		const { exports } = new WebAssembly.Instance(module);
+		const guesser = exports as IndentationGuesserExports;
+		return {
+			text: new Uint8Array(guesser.memory.buffer, guesser.text_ptr(), guesser.text_capacity()),
+			lengths: new Uint32Array(guesser.memory.buffer, guesser.line_lengths_ptr(), guesser.line_capacity()),
+			guess: guesser.guess_indentation,
+			encoder: new TextEncoder(),
+		};
+	} catch {
+		// Some browser hosts disallow compiling WebAssembly via their CSP.
+		return undefined;
+	}
+});
 
 class SpacesDiffResult {
 	public spacesDiff: number = 0;
@@ -103,6 +132,33 @@ export interface IGuessedIndentation {
 }
 
 export function guessIndentation(source: ITextBuffer, defaultTabSize: number, defaultInsertSpaces: boolean): IGuessedIndentation {
+	const guesser = rustGuesser.value;
+	if (!guesser || !Number.isInteger(defaultTabSize) || defaultTabSize < 1 || defaultTabSize > 0x7fffffff) {
+		return guessIndentationInJavaScript(source, defaultTabSize, defaultInsertSpaces);
+	}
+
+	const lines = Math.min(source.getLineCount(), guesser.lengths.length);
+	let offset = 0;
+	for (let lineNumber = 1; lineNumber <= lines; lineNumber++) {
+		const length = source.getLineLength(lineNumber);
+		// Retain the chunk-based path for very long lines to avoid string flattening.
+		if (length > 65536 || offset + length > guesser.text.length) {
+			return guessIndentationInJavaScript(source, defaultTabSize, defaultInsertSpaces);
+		}
+		const text = source.getLineContent(lineNumber);
+		const { read, written } = guesser.encoder.encodeInto(text, guesser.text.subarray(offset));
+		if (read !== length) {
+			return guessIndentationInJavaScript(source, defaultTabSize, defaultInsertSpaces);
+		}
+		guesser.lengths[lineNumber - 1] = written;
+		offset += written;
+	}
+
+	const result = guesser.guess(lines, defaultTabSize, Number(defaultInsertSpaces));
+	return { tabSize: result >>> 1, insertSpaces: (result & 1) !== 0 };
+}
+
+function guessIndentationInJavaScript(source: ITextBuffer, defaultTabSize: number, defaultInsertSpaces: boolean): IGuessedIndentation {
 	// Look at most at the first 10k lines
 	const linesCount = Math.min(source.getLineCount(), 10000);
 

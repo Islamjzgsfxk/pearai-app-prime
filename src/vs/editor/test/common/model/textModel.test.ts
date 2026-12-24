@@ -708,6 +708,10 @@ suite('Editor Model - TextModel', () => {
 		]);
 	});
 
+	test('ignores alignment under text containing an astral character', () => {
+		assertGuess(true, undefined, ['😀 x,', '   y']);
+	});
+
 	test('validatePosition', () => {
 
 		const m = createTextModel('line one\nline two');
