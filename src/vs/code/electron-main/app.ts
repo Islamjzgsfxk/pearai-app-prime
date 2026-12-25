@@ -245,7 +245,11 @@ export class CodeApplication extends Disposable {
 			// Check to see if the request comes from one of the main editor windows.
 			for (const window of this.windowsMainService.getWindows()) {
 				if (window.win) {
-					if (frame.processId === window.win.webContents.mainFrame.processId) {
+					const mainFrame = window.win.webContents.mainFrame;
+					const parentFrame = frame.parent;
+					// An out-of-process webview has its own renderer. Its direct parent
+					// is still the workbench frame that created it.
+					if (frame.processId === mainFrame.processId || (parentFrame?.processId === mainFrame.processId && parentFrame.routingId === mainFrame.routingId)) {
 						return true;
 					}
 				}
