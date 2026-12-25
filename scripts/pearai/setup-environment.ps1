@@ -18,27 +18,13 @@ function Invoke-CMD {
 function Initialize-BaseFunctionality {
     Write-Host "`nInitializing sub-modules..." -ForegroundColor White
     Invoke-CMD -Command "git submodule update --init --recursive" -ErrorMessage "Failed to initialize git submodules"
-    Invoke-CMD -Command "git submodule update --recursive --remote" -ErrorMessage "Failed to update to latest tip of submodule"
 
     Create-SymLink
 
     Set-Location .\extensions\pearai-submodule
 
-    # Checkout main - because submodule update leaves detached head.
-    Write-Host "`nSetting the submodule directory to match origin/main's latest changes..." -ForegroundColor White
-    Invoke-CMD -Command "git reset origin/main" -ErrorMessage "Failed to git reset to origin/main"
-    Invoke-CMD -Command "git reset --hard" -ErrorMessage "Failed to reset --hard"
-    Write-Host "`nChecking out the 'main' branch in submodule..." -ForegroundColor White
-    Invoke-CMD -Command "git checkout main" -ErrorMessage "Failed to checkout the 'main' branch in the submodule"
-    Invoke-CMD -Command "git fetch origin" -ErrorMessage "Failed to fetch latest changes from origin"
-    Invoke-CMD -Command "git pull origin main" -ErrorMessage "Failed to pull latest changes from origin/main"
-
-
 	$script = Join-Path -Path $modulePath -ChildPath 'scripts\install-and-build.ps1'
     Invoke-CMD -Command "powershell.exe -ExecutionPolicy Bypass -File $script" -ErrorMessage "Failed to install dependencies for the submodule"
-
-    # Discard the package.json and package-lock.json version update changes
-    Invoke-CMD -Command "git reset --hard" -ErrorMessage "Failed to reset --hard after submodule dependencies install"
 
     Set-Location $currentDir
 

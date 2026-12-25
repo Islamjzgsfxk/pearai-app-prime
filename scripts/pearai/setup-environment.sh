@@ -60,7 +60,6 @@ fi
 
 # Clone the submodule extension folder
 execute "git submodule update --init --recursive" "Failed to initialize git submodules"
-execute "git submodule update --recursive --remote" "Failed to update to latest tip of submodule"
 
 
 # Check if the symbolic link exists
@@ -75,36 +74,10 @@ fi
 
 
 execute "cd ./extensions/pearai-submodule" "Failed to change directory to extensions/pearai-submodule"
-echo -e "\nSetting the submodule directory to match origin/main's latest changes..."
-
-# Set the current branch to match the latest origin/main branch for the submodule.
-execute "git reset origin/main" "Failed to git reset to origin/main"
-
-# Discard any potential changes or merge conflicts in the working directory or staging area,
-# ensuring local branch matches remote branch exactly before checking out main
-execute "git reset --hard" "Failed to reset --hard"
-
-execute "git checkout main" "Failed to checkout main branch"
-
-execute "git fetch origin" "Failed to fetch latest changes from origin"
-
-# Make sure the submodule has the latest updates
-execute "git pull origin main" "Failed to pull latest changes from origin/main"
-
 execute "./scripts/install-and-build.sh" "Failed to install dependencies for the submodule"
-
-# Discard the package.json and package-lock.json version update changes
-execute "git reset --hard" "Failed to reset --hard after submodule dependencies install"
 
 # ROO CODE
 execute "cd ../PearAI-Roo-Code" "Failed to change directory to extensions/PearAI-Roo-Code"
-# Discard any potential changes or merge conflicts in the working directory or staging area,
-# ensuring local branch matches remote branch exactly before checking out main
-execute "git reset --hard" "Failed to reset --hard"
-execute "git checkout main" "Failed to checkout main branch"
-execute "git fetch origin" "Failed to fetch latest changes from origin"
-# Make sure the submodule has the latest updates
-execute "git pull origin main" "Failed to pull latest changes from origin/main"
 execute "npm run install:all" "Failed to install dependencies for the PearAI-Roo-Code"
 execute "npm run build" "Failed to build the PearAI-Roo-Code"
 
